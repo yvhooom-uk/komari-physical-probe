@@ -577,7 +577,10 @@ static void drawDashboard() {
     if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "W1";
     else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "W2";
   }
-  text(wifiLabel, panelX - 10, 151, C_DIM, TR_DATUM, F_SMALL);
+  const int wifiRight = panelX - 10;
+  const int wifiWidth = textW(wifiLabel) + 8;
+  spr.drawRect(wifiRight - wifiWidth, 149, wifiWidth, 20, C_DIM);
+  text(wifiLabel, wifiRight - 4, 151, C_DIM, TR_DATUM);
 
   spr.drawFastVLine(panelX - 4, 104, 62, C_FAINT);
   text("PING", panelX + 4, 112, C_DIM);
