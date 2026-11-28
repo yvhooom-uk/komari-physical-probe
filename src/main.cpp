@@ -519,10 +519,10 @@ static void drawDashboard() {
     else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "2";
   }
   const int wifiRight = clockX - textW(page, F_SMALL) - 8;
-  const int wifiWidth = 13 + 4 + textW(wifiLabel) + 8;
-  const int wifiIconX = wifiRight - wifiWidth + 4;
-  const int wifiIconY = 8;
-  spr.drawRect(wifiRight - wifiWidth, 4, wifiWidth, 20, C_DIM);
+  const int wifiWidth = 13 + 3 + textW(wifiLabel, F_SMALL) + 6;
+  const int wifiIconX = wifiRight - wifiWidth + 3;
+  const int wifiIconY = 9;
+  spr.drawRect(wifiRight - wifiWidth, 7, wifiWidth, 16, C_DIM);
   // 三道弧线和信号点直接绘制，不依赖字体中的 WiFi 字符。
   static const int8_t wifiArc[][10] = {
       {0, 3, 3, 1, 6, 0, 9, 1, 12, 3},
@@ -533,7 +533,7 @@ static void drawDashboard() {
       spr.drawLine(wifiIconX + arc[i], wifiIconY + arc[i + 1],
                    wifiIconX + arc[i + 2], wifiIconY + arc[i + 3], C_DIM);
   spr.fillCircle(wifiIconX + 6, wifiIconY + 10, 1, C_DIM);
-  text(wifiLabel, wifiRight - 4, 6, C_DIM, TR_DATUM);
+  text(wifiLabel, wifiRight - 3, 7, C_DIM, TR_DATUM, F_SMALL);
   int titleW = wifiRight - wifiWidth - 8 - L;
   drawMarquee(nameMarquee, n.name, L, 6, titleW, C_FG);
 
