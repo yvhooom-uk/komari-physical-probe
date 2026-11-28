@@ -484,6 +484,31 @@ static void drawMessage(const String &title, const String &sub) {
   spr.pushSprite(0, 0);
 }
 
+// 与确认预览相同的 10x8 灰度图标：家庭 WiFi / 手机热点，无边框、无数字。
+static void drawWifiIndicator(int x, int y) {
+  static const uint8_t icon[2][80] = {
+    {0, 17, 153, 221, 237, 237, 221, 153, 17, 0, 77, 213, 149, 73, 76, 76, 73, 149, 213, 77, 223, 81, 85, 206, 213, 213, 206, 85, 81, 223, 5, 126, 227, 74, 77, 77, 74, 227, 126, 5, 0, 70, 62, 181, 227, 227, 181, 62, 70, 0, 4, 0, 73, 147, 1, 0, 147, 73, 0, 4, 0, 2, 0, 0, 143, 157, 0, 0, 3, 0, 0, 0, 4, 4, 197, 215, 4, 3, 0, 0},
+    {43, 210, 237, 241, 242, 238, 199, 28, 5, 2, 210, 128, 26, 13, 7, 7, 142, 180, 0, 3, 235, 6, 0, 75, 175, 184, 50, 229, 127, 0, 238, 33, 72, 229, 97, 84, 60, 217, 202, 146, 114, 209, 221, 76, 65, 94, 214, 118, 14, 236, 0, 86, 241, 51, 149, 175, 90, 0, 10, 233, 6, 0, 125, 195, 23, 7, 10, 29, 144, 191, 1, 5, 5, 159, 234, 241, 241, 231, 193, 30}
+  };
+  int profile = -1;
+  if (WiFi.status() == WL_CONNECTED) {
+    const String ssid = WiFi.SSID();
+    if (ssid == cfgWifi[0].ssid) profile = 0;
+    else if (!cfgWifi[1].ssid.isEmpty() && ssid == cfgWifi[1].ssid) profile = 1;
+  }
+  if (profile < 0) {
+    spr.drawFastHLine(x + 2, y + 4, 6, C_DIM);
+    return;
+  }
+  for (int i = 0; i < 80; ++i) {
+    const uint16_t a = icon[profile][i];
+    const uint16_t color = (((C_DIM >> 11) * a / 255) << 11) |
+                           ((((C_DIM >> 5) & 63) * a / 255) << 5) |
+                           ((C_DIM & 31) * a / 255);
+    spr.drawPixel(x + i % 10, y + i / 10, color);
+  }
+}
+
 static void drawDashboard() {
   xSemaphoreTake(dataMutex, portMAX_DELAY);
   if (nodes.empty()) {
@@ -511,30 +536,9 @@ static void drawDashboard() {
   char page[12];
   snprintf(page, sizeof page, "%d/%d", idx + 1, total);
   text(page, clockX, 7, C_PAGE, TR_DATUM, F_SMALL);
-  // 按实际连接的 SSID 标记网络，不能用正在尝试的槽位推断。
-  const String connectedSsid = WiFi.SSID();
-  const char *wifiLabel = "-";
-  if (WiFi.status() == WL_CONNECTED) {
-    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "1";
-    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "2";
-  }
   const int wifiRight = clockX - textW(page, F_SMALL) - 8;
-  const int wifiWidth = 13 + 3 + textW(wifiLabel, F_SMALL) + 6;
-  const int wifiIconX = wifiRight - wifiWidth + 3;
-  const int wifiIconY = 9;
-  spr.drawRect(wifiRight - wifiWidth, 7, wifiWidth, 16, C_DIM);
-  // 三道弧线和信号点直接绘制，不依赖字体中的 WiFi 字符。
-  static const int8_t wifiArc[][10] = {
-      {0, 3, 3, 1, 6, 0, 9, 1, 12, 3},
-      {2, 5, 4, 3, 6, 3, 8, 3, 10, 5},
-      {4, 7, 5, 6, 6, 6, 7, 6, 8, 7}};
-  for (const auto &arc : wifiArc)
-    for (int i = 0; i < 8; i += 2)
-      spr.drawLine(wifiIconX + arc[i], wifiIconY + arc[i + 1],
-                   wifiIconX + arc[i + 2], wifiIconY + arc[i + 3], C_DIM);
-  spr.fillCircle(wifiIconX + 6, wifiIconY + 10, 1, C_DIM);
-  text(wifiLabel, wifiRight - 3, 7, C_DIM, TR_DATUM, F_SMALL);
-  int titleW = wifiRight - wifiWidth - 8 - L;
+  drawWifiIndicator(wifiRight - 10, 11);
+  int titleW = wifiRight - 10 - 8 - L;
   drawMarquee(nameMarquee, n.name, L, 6, titleW, C_FG);
 
   // ---- 第二行：CPU 型号（滚动）/ 在线 / 到期 ----
