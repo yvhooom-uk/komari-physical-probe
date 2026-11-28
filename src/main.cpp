@@ -513,14 +513,26 @@ static void drawDashboard() {
   text(page, clockX, 7, C_PAGE, TR_DATUM, F_SMALL);
   // 按实际连接的 SSID 标记网络，不能用正在尝试的槽位推断。
   const String connectedSsid = WiFi.SSID();
-  const char *wifiLabel = "W-";
+  const char *wifiLabel = "-";
   if (WiFi.status() == WL_CONNECTED) {
-    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "W1";
-    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "W2";
+    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "1";
+    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "2";
   }
   const int wifiRight = clockX - textW(page, F_SMALL) - 8;
-  const int wifiWidth = textW(wifiLabel) + 8;
+  const int wifiWidth = 13 + 4 + textW(wifiLabel) + 8;
+  const int wifiIconX = wifiRight - wifiWidth + 4;
+  const int wifiIconY = 8;
   spr.drawRect(wifiRight - wifiWidth, 4, wifiWidth, 20, C_DIM);
+  // 三道弧线和信号点直接绘制，不依赖字体中的 WiFi 字符。
+  static const int8_t wifiArc[][10] = {
+      {0, 3, 3, 1, 6, 0, 9, 1, 12, 3},
+      {2, 5, 4, 3, 6, 3, 8, 3, 10, 5},
+      {4, 7, 5, 6, 6, 6, 7, 6, 8, 7}};
+  for (const auto &arc : wifiArc)
+    for (int i = 0; i < 8; i += 2)
+      spr.drawLine(wifiIconX + arc[i], wifiIconY + arc[i + 1],
+                   wifiIconX + arc[i + 2], wifiIconY + arc[i + 3], C_DIM);
+  spr.fillCircle(wifiIconX + 6, wifiIconY + 10, 1, C_DIM);
   text(wifiLabel, wifiRight - 4, 6, C_DIM, TR_DATUM);
   int titleW = wifiRight - wifiWidth - 8 - L;
   drawMarquee(nameMarquee, n.name, L, 6, titleW, C_FG);
