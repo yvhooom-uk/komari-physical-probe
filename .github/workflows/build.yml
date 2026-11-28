@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "tests/**"
       - "include/**"
       - "platformio.ini"
       - ".github/workflows/build.yml"
@@ -46,6 +47,9 @@ jobs:
 
       - name: Use generic config
         run: cp include/config.example.h include/config.h
+
+      - name: Test WiFi reconnection
+        run: python tests/test_wifi_reconnect.py
 
       - name: Build
         run: pio run
@@ -85,7 +89,7 @@ jobs:
 
           - 配网页面可保存优先网络（家庭 WiFi）和备用网络（手机热点）。
           - 每个网络尝试约 20 秒，优先失败后连接备用；运行中断线也按相同顺序重连。
-          - 两组都连接失败后进入配网。连上备用后保持连接，断线或重启时重新按顺序尝试。
+          - 两组都连接失败后进入配网。连上备用后每 5 分钟后台检查并尝试切回优先网络，息屏时暂停检查。
           - 使用 app.bin 升级可保留旧 WiFi 和面板设置，旧 WiFi 自动作为优先网络。
           - 延迟检测任务名留空，沿用通用固件选择接口第一个任务的行为。
 
