@@ -570,6 +570,15 @@ static void drawDashboard() {
   arrow(tx, 151, false, C_DIM);
   text(fmtBytes(n.totalUp), tx + 10, 151, C_DIM);
 
+  // 按实际连接的 SSID 标记网络，不能用正在尝试的槽位推断。
+  const String connectedSsid = WiFi.SSID();
+  const char *wifiLabel = "W-";
+  if (WiFi.status() == WL_CONNECTED) {
+    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "W1";
+    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "W2";
+  }
+  text(wifiLabel, panelX - 10, 151, C_DIM, TR_DATUM, F_SMALL);
+
   spr.drawFastVLine(panelX - 4, 104, 62, C_FAINT);
   text("PING", panelX + 4, 112, C_DIM);
   String ping = n.pingMs >= 0 ? String(n.pingMs) + "ms" : String("--");
