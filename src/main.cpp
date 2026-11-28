@@ -1063,10 +1063,42 @@ static uint32_t wifiAttemptAt = 0;
 static uint32_t priorityCheckAt = 0;
 static bool priorityScanRunning = false;
 
+// Arduino 2.0.17 的 scanNetworks 未清零 wifi_scan_config_t，并用驻留时间推算超时。
+// 显式初始化后台扫描参数，沿用 Arduino 的事件/结果缓存，避免与其扫描完成处理争用。
+class PriorityWifiScan : public WiFiScanClass, public WiFiGenericClass {
+ public:
+  static int start() {
+    if (getStatusBits() & WIFI_SCANNING_BIT) return WIFI_SCAN_FAILED;
+    WiFi.scanDelete();
+    wifi_scan_config_t config = {};
+    config.show_hidden = true;
+    config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    config.scan_time.active.min = 40;
+    config.scan_time.active.max = 80;
+    config.home_chan_dwell_time = 30;
+    _scanAsync = true;
+    _scanTimeout = 15000;
+    _scanStarted = millis();
+    if (!_scanStarted) ++_scanStarted;
+    clearStatusBits(WIFI_SCAN_DONE_BIT);
+    setStatusBits(WIFI_SCANNING_BIT);
+    esp_err_t err = esp_wifi_scan_start(&config, false);
+    if (err == ESP_OK) return WIFI_SCAN_RUNNING;
+    clearStatusBits(WIFI_SCANNING_BIT);
+    _scanStarted = 0;
+    return WIFI_SCAN_FAILED;
+  }
+  static void cancel() {
+    esp_wifi_scan_stop();
+    clearStatusBits(WIFI_SCANNING_BIT | WIFI_SCAN_DONE_BIT);
+    _scanStarted = 0;
+    WiFi.scanDelete();
+  }
+};
+
 static void stopPriorityScan() {
   if (!priorityScanRunning) return;
-  esp_wifi_scan_stop();
-  WiFi.scanDelete();
+  PriorityWifiScan::cancel();
   priorityScanRunning = false;
   priorityCheckAt = millis();
 }
@@ -1082,13 +1114,17 @@ static void checkPriorityWifi() {
   if (!priorityScanRunning) {
     if (millis() - priorityCheckAt < PRIORITY_CHECK_MS) return;
     priorityCheckAt = millis();
-    // 定向异步扫描，继续处理按键和绘制；当前备用连接保持可用。
-    int result = WiFi.scanNetworks(true, false, false, 120, 0, cfgWifi[0].ssid.c_str());
+    // 异步扫描所有信道并匹配家庭 SSID，不主动断开当前热点连接。
+    int result = PriorityWifiScan::start();
     priorityScanRunning = result != WIFI_SCAN_FAILED;
     return;
   }
   int count = WiFi.scanComplete();
   if (count == WIFI_SCAN_RUNNING) return;
+  if (count == WIFI_SCAN_FAILED) {
+    stopPriorityScan();
+    return;
+  }
   bool found = false;
   for (int i = 0; i < count; i++)
     if (WiFi.SSID(i) == cfgWifi[0].ssid) found = true;
