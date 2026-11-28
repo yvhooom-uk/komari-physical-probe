@@ -511,7 +511,18 @@ static void drawDashboard() {
   char page[12];
   snprintf(page, sizeof page, "%d/%d", idx + 1, total);
   text(page, clockX, 7, C_PAGE, TR_DATUM, F_SMALL);
-  int titleW = clockX - textW(page, F_SMALL) - 10 - L;
+  // 按实际连接的 SSID 标记网络，不能用正在尝试的槽位推断。
+  const String connectedSsid = WiFi.SSID();
+  const char *wifiLabel = "W-";
+  if (WiFi.status() == WL_CONNECTED) {
+    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "W1";
+    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "W2";
+  }
+  const int wifiRight = clockX - textW(page, F_SMALL) - 8;
+  const int wifiWidth = textW(wifiLabel) + 8;
+  spr.drawRect(wifiRight - wifiWidth, 4, wifiWidth, 20, C_DIM);
+  text(wifiLabel, wifiRight - 4, 6, C_DIM, TR_DATUM);
+  int titleW = wifiRight - wifiWidth - 8 - L;
   drawMarquee(nameMarquee, n.name, L, 6, titleW, C_FG);
 
   // ---- 第二行：CPU 型号（滚动）/ 在线 / 到期 ----
@@ -570,17 +581,6 @@ static void drawDashboard() {
   arrow(tx, 151, false, C_DIM);
   text(fmtBytes(n.totalUp), tx + 10, 151, C_DIM);
 
-  // 按实际连接的 SSID 标记网络，不能用正在尝试的槽位推断。
-  const String connectedSsid = WiFi.SSID();
-  const char *wifiLabel = "W-";
-  if (WiFi.status() == WL_CONNECTED) {
-    if (connectedSsid == cfgWifi[0].ssid) wifiLabel = "W1";
-    else if (!cfgWifi[1].ssid.isEmpty() && connectedSsid == cfgWifi[1].ssid) wifiLabel = "W2";
-  }
-  const int wifiRight = panelX - 10;
-  const int wifiWidth = textW(wifiLabel) + 8;
-  spr.drawRect(wifiRight - wifiWidth, 149, wifiWidth, 20, C_DIM);
-  text(wifiLabel, wifiRight - 4, 151, C_DIM, TR_DATUM);
 
   spr.drawFastVLine(panelX - 4, 104, 62, C_FAINT);
   text("PING", panelX + 4, 112, C_DIM);
