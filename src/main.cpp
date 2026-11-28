@@ -789,7 +789,7 @@ details{margin-top:20px;border-top:1px solid #222;padding-top:12px}summary{color
 <input type="password" id="p" name="pass" autocomplete="off">
 <div class="chk"><input type="checkbox" id="sp" onclick="document.getElementById('p').type=this.checked?'text':'password'"><label for="sp" style="margin:0">显示密码</label></div>
 <div class="chk"><input type="checkbox" name="open" id="open" value="1"><label for="open" style="margin:0">开放网络（清除该网络密码）</label></div>
-<label for="s2">备用 WiFi（手机热点，可留空）</label>
+<label for="s2">热点（可留空）</label>
 <select id="s2" name="ssid2" onchange="sel(1)"><option value="">扫描中…</option></select>
 <input type="text" class="manual" id="m2" name="manual2" placeholder="手动输入手机热点名称">
 <label for="p2">备用 WiFi 密码</label>
@@ -818,7 +818,7 @@ function sel(i){
 slots.forEach((slot,i)=>slot[1].addEventListener('input',()=>sel(i)));
 function fillSlot(i,list,current){
   const [s,m]=slots[i];s.innerHTML='';
-  if(i===1){const o=document.createElement('option');o.value='';o.textContent='不使用备用网络';s.appendChild(o)}
+  if(i===1){const o=document.createElement('option');o.value='';o.textContent='不使用热点';s.appendChild(o)}
   let hit=false;
   for(const n of list){
     const o=document.createElement('option');o.value=n.s;
