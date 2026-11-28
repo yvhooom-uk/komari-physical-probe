@@ -13,7 +13,6 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
-#include <esp_wifi.h>
 #include <time.h>
 #include <vector>
 #include <algorithm>
@@ -111,7 +110,6 @@ struct WifiProfile {
 };
 static WifiProfile cfgWifi[2];
 static String cfgUrl, cfgKey;
-static void stopPriorityScan();
 
 static TFT_eSPI tft;
 static TFT_eSprite spr(&tft);
@@ -680,7 +678,6 @@ static uint32_t screenOffAt = 0;
 static void setScreenOff(bool off) {
   screenOff = off;
   if (off) {
-    stopPriorityScan();
     screenOffAt = millis();
     netPaused = true;
     ledcWrite(0, 0);
@@ -1056,49 +1053,16 @@ static void drawPortal(const String &reason) {
   }
 }
 
-// 只由主循环管理连接与后台扫描；息屏期间暂停优先网络检查。
+// 只由主循环管理连接；息屏期间不调用 maintainWifi，因此暂停定时切回。
 static const uint32_t PRIORITY_CHECK_MS = 5 * 60 * 1000UL;
 static int wifiAttempt = -1;
 static uint32_t wifiAttemptAt = 0;
 static uint32_t priorityCheckAt = 0;
-static bool priorityScanRunning = false;
-
-static void stopPriorityScan() {
-  if (!priorityScanRunning) return;
-  esp_wifi_scan_stop();
-  WiFi.scanDelete();
-  priorityScanRunning = false;
-  priorityCheckAt = millis();
-}
 
 static void beginWifiAttempt() {
-  stopPriorityScan();
   WiFi.disconnect();
   WiFi.begin(cfgWifi[wifiAttempt].ssid.c_str(), cfgWifi[wifiAttempt].pass.c_str());
   wifiAttemptAt = millis();
-}
-
-static void checkPriorityWifi() {
-  if (!priorityScanRunning) {
-    if (millis() - priorityCheckAt < PRIORITY_CHECK_MS) return;
-    priorityCheckAt = millis();
-    // 定向异步扫描，继续处理按键和绘制；当前备用连接保持可用。
-    int result = WiFi.scanNetworks(true, false, false, 120, 0, cfgWifi[0].ssid.c_str());
-    priorityScanRunning = result != WIFI_SCAN_FAILED;
-    return;
-  }
-  int count = WiFi.scanComplete();
-  if (count == WIFI_SCAN_RUNNING) return;
-  bool found = false;
-  for (int i = 0; i < count; i++)
-    if (WiFi.SSID(i) == cfgWifi[0].ssid) found = true;
-  WiFi.scanDelete();
-  priorityScanRunning = false;
-  priorityCheckAt = millis();
-  if (found) {
-    wifiAttempt = 0;
-    beginWifiAttempt();
-  }
 }
 
 static bool maintainWifi() {
@@ -1108,14 +1072,15 @@ static bool maintainWifi() {
     if (wifiAttempt >= 0) priorityCheckAt = millis();
     wifiAttempt = -1;
     if (WiFi.SSID() == cfgWifi[0].ssid) {
-      stopPriorityScan();
       priorityCheckAt = millis();
-    } else {
-      checkPriorityWifi();
+    } else if (millis() - priorityCheckAt >= PRIORITY_CHECK_MS) {
+      // 直接尝试优先网络，避免连接着热点时后台扫描无结果导致永不切回。
+      // 若 20 秒内未连上，下方顺序逻辑会恢复热点，并在连上后重新计时。
+      wifiAttempt = 0;
+      beginWifiAttempt();
     }
     return true;
   }
-  stopPriorityScan();
   if (wifiAttempt >= 0 && millis() - wifiAttemptAt < 20000) return true;
   ++wifiAttempt;
   while (wifiAttempt < 2 && cfgWifi[wifiAttempt].ssid.isEmpty()) ++wifiAttempt;

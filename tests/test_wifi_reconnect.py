@@ -47,7 +47,8 @@ void esp_wifi_scan_stop() { ++WiFi.scanStops; }
 cases = r'''
 void reset() {
   now = 0; WiFi = FakeWiFi{};
-  wifiAttempt = -1; wifiAttemptAt = 0; priorityCheckAt = 0; priorityScanRunning = false;
+  cfgWifi[0] = {"Home", "home-pass"}; cfgWifi[1] = {"Phone", "phone-pass"};
+  wifiAttempt = -1; wifiAttemptAt = 0; priorityCheckAt = 0;
 }
 void connect(const char *ssid) { WiFi.connected = true; WiFi.current = ssid; }
 int main() {
@@ -56,42 +57,39 @@ int main() {
   now = 19999; maintainWifi(); assert(WiFi.attempts.size() == 1);
   now = 20000; maintainWifi(); assert(WiFi.attempts.back() == "Phone");
   connect("Phone"); maintainWifi();
-  now += PRIORITY_CHECK_MS - 1; maintainWifi(); assert(WiFi.scanStarts == 0);
-  ++now; maintainWifi(); assert(WiFi.scanStarts == 1 && WiFi.connected);
-  maintainWifi(); assert(WiFi.scanStarts == 1 && WiFi.connected);
-  WiFi.results = {"Home"}; WiFi.scanResult = 1;
-  maintainWifi(); assert(WiFi.attempts.back() == "Home" && !WiFi.connected);
-  // Failed return to primary restores the backup and starts a fresh five-minute interval.
-  now += 20000; maintainWifi(); assert(WiFi.attempts.back() == "Phone");
+  now += PRIORITY_CHECK_MS - 1; maintainWifi(); assert(WiFi.attempts.size() == 2);
+  ++now; maintainWifi(); assert(WiFi.attempts.back() == "Home" && !WiFi.connected);
+  // No scan result is required, even when the driver would reject scans.
+  assert(WiFi.scanStarts == 0);
+  now += 19999; maintainWifi(); assert(WiFi.attempts.size() == 3);
+  ++now; maintainWifi(); assert(WiFi.attempts.back() == "Phone");
   connect("Phone"); maintainWifi();
-  now += PRIORITY_CHECK_MS - 1; maintainWifi(); assert(WiFi.scanStarts == 1);
-  ++now; WiFi.scanResult = WIFI_SCAN_RUNNING; maintainWifi();
-  WiFi.results = {"Home"}; WiFi.scanResult = 1; maintainWifi();
+  now += PRIORITY_CHECK_MS - 1; maintainWifi(); assert(WiFi.attempts.size() == 4);
+  ++now; maintainWifi(); assert(WiFi.attempts.back() == "Home");
   connect("Home"); maintainWifi();
-  now += PRIORITY_CHECK_MS * 2; maintainWifi(); assert(WiFi.scanStarts == 2);
-
-  reset(); connect("Phone");
-  now = PRIORITY_CHECK_MS; maintainWifi();
-  WiFi.scanResult = 0; maintainWifi();
-  assert(WiFi.connected && WiFi.attempts.empty() && !priorityScanRunning);
-  now += PRIORITY_CHECK_MS; WiFi.scanResult = WIFI_SCAN_FAILED; maintainWifi();
-  assert(WiFi.connected && !priorityScanRunning);
-  now += PRIORITY_CHECK_MS; WiFi.scanResult = WIFI_SCAN_RUNNING; maintainWifi();
-  stopPriorityScan(); // Used when entering screen-off mode.
-  assert(!priorityScanRunning && WiFi.scanStops == 1);
-  maintainWifi(); assert(WiFi.scanStarts == 3);
-  // A dropped backup restarts at the primary, cancelling a pending scan.
-  now += PRIORITY_CHECK_MS; maintainWifi(); WiFi.connected = false; maintainWifi();
-  assert(WiFi.attempts.back() == "Home" && !priorityScanRunning);
-
+  now += PRIORITY_CHECK_MS * 3; maintainWifi(); assert(WiFi.attempts.size() == 5);
+  // Dropping a backup immediately restarts with primary, without waiting five minutes.
+  reset(); connect("Phone"); maintainWifi();
+  now = 100; WiFi.connected = false; maintainWifi();
+  assert(WiFi.attempts.back() == "Home");
+  now += 20000; maintainWifi(); assert(WiFi.attempts.back() == "Phone");
+  now += 20000; assert(!maintainWifi());
+  // A missing optional hotspot is skipped.
+  reset(); cfgWifi[1] = {}; maintainWifi();
+  now = 20000; assert(!maintainWifi());
+  // Unsigned subtraction works across millis() wrap.
   reset(); connect("Phone");
   priorityCheckAt = UINT32_MAX - 1000; now = priorityCheckAt + PRIORITY_CHECK_MS - 1;
-  maintainWifi(); assert(WiFi.scanStarts == 0);
-  ++now; maintainWifi(); assert(WiFi.scanStarts == 1);
-  // Old connected events after switching must not finish an attempt to another SSID.
+  maintainWifi(); assert(WiFi.attempts.empty());
+  ++now; maintainWifi(); assert(WiFi.attempts.back() == "Home");
+  // Old connected events must not complete an attempt to another SSID.
   reset(); wifiAttempt = 0; connect("Phone"); now = 100;
   maintainWifi(); assert(wifiAttempt == 0);
-  std::cout << "WiFi fallback, five-minute failback, retry, scan cancellation and timer-wrap tests passed\n";
+  // Screen-off skips maintainWifi; the first awake call handles an overdue check.
+  reset(); connect("Phone"); maintainWifi();
+  now = PRIORITY_CHECK_MS + 60000; assert(WiFi.attempts.empty());
+  maintainWifi(); assert(WiFi.attempts.back() == "Home");
+  std::cout << "WiFi ordered fallback, direct five-minute failback, recovery and wrap tests passed\\n";
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
