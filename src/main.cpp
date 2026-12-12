@@ -509,6 +509,71 @@ static void drawWifiIndicator(int x, int y) {
   }
 }
 
+static constexpr int USB_POWER = -2;
+static constexpr int BATTERY_UNKNOWN = -1;
+
+// Approximate single-cell Li-ion charge under load, in millivolts.
+static int batteryPercent() {
+  static const int curve[] = {3300, 3600, 3680, 3730, 3770, 3810,
+                              3850, 3910, 3980, 4070, 4200};
+  static uint32_t sampledAt = 0;
+  static int filtered = 0;
+  static int percent = BATTERY_UNKNOWN;
+  static bool sampled = false;
+  if (sampled && millis() - sampledAt < 500) return percent;
+  sampled = true;
+  sampledAt = millis();
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; ++i) sum += analogReadMilliVolts(4);
+  const int mv = (sum * 2 + 8) / 16;  // T-Display-S3 1:1 divider
+  // USB supply can also raise the divider voltage without a serial host.
+  const bool usb = Serial || mv > 4250;
+  if (usb || mv < 2800) {
+    filtered = 0;
+    percent = usb ? USB_POWER : BATTERY_UNKNOWN;
+    return percent;
+  }
+  // Discard the first reading during the supply transition.
+  if (percent == USB_POWER) {
+    percent = BATTERY_UNKNOWN;
+    return percent;
+  }
+  filtered = filtered ? (15 * filtered + mv + 8) / 16 : mv;
+  percent = 100;
+  for (int i = 1; i <= 10; ++i) {
+    if (filtered > curve[i]) continue;
+    int span = curve[i] - curve[i - 1];
+    int value = (i - 1) * 10 + ((filtered - curve[i - 1]) * 10 + span / 2) / span;
+    percent = constrain(value, 0, 100);
+    break;
+  }
+  return percent;
+}
+
+static void drawBattery(int right) {
+  int level = batteryPercent();
+  uint16_t color = C_DIM;
+  if (level == USB_POWER) color = TFT_CYAN;
+  else if (level >= 50) color = C_OK;
+  else if (level >= 20) color = TFT_YELLOW;
+  else if (level >= 0) color = C_BAD;
+
+  int x = right - 33;
+  int center = x + 15;
+  spr.drawRoundRect(x, 150, 30, 17, 3, color);
+  spr.fillRect(x + 30, 156, 3, 5, color);
+  if (level == USB_POWER) {
+    spr.fillTriangle(center + 2, 152, center - 5, 159, center, 159, color);
+    spr.fillTriangle(center - 2, 164, center + 5, 157, center, 157, color);
+    return;
+  }
+  String label = level == BATTERY_UNKNOWN ? String("--") : String(level);
+  // Nunito12 digits occupy baseline - 9 through baseline - 1.
+  // Center those nine rows on the battery's middle row (158).
+  const int baseline = 158 + (level == BATTERY_UNKNOWN ? 3 : 5);
+  text(label, center, baseline, color, C_BASELINE, F_SMALL);
+}
+
 static void drawDashboard() {
   xSemaphoreTake(dataMutex, portMAX_DELAY);
   if (nodes.empty()) {
@@ -596,6 +661,7 @@ static void drawDashboard() {
   tx += 76;
   arrow(tx, 151, false, C_DIM);
   text(fmtBytes(n.totalUp), tx + 10, 151, C_DIM);
+  drawBattery(panelX - 10);
 
 
   spr.drawFastVLine(panelX - 4, 104, 62, C_FAINT);
